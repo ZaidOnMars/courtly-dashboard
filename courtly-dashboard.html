@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Courtly — Court Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#f5f3ef;color:#1a1a1a;min-height:100vh}
+a{text-decoration:none;color:inherit}
+button{font-family:inherit;cursor:pointer;border:none;outline:none}
+input,select,textarea{font-family:inherit;outline:none}
+
+/* Layout */
+.app{display:flex;min-height:100vh}
+.sidebar{width:240px;background:#fff;border-right:1px solid rgba(0,0,0,.08);display:flex;flex-direction:column;position:fixed;height:100vh;z-index:10}
+.main{margin-left:240px;flex:1;padding:32px}
+@media(max-width:768px){.sidebar{transform:translateX(-100%);transition:transform .2s}.sidebar.open{transform:translateX(0)}.main{margin-left:0}}
+
+/* Sidebar */
+.sidebar-logo{padding:24px 20px 16px;border-bottom:1px solid rgba(0,0,0,.06)}
+.sidebar-logo h1{font-size:20px;font-weight:600;color:#185FA5}
+.sidebar-logo p{font-size:12px;color:#999;margin-top:2px}
+.sidebar-nav{flex:1;padding:12px 0}
+.nav-item{display:flex;align-items:center;gap:12px;padding:10px 20px;font-size:14px;font-weight:500;color:#666;cursor:pointer;border-radius:0;transition:all .15s}
+.nav-item:hover{background:#f5f3ef;color:#1a1a1a}
+.nav-item.active{background:#E6F1FB;color:#185FA5}
+.nav-item .icon{font-size:18px;width:24px;text-align:center}
+.sidebar-footer{padding:16px 20px;border-top:1px solid rgba(0,0,0,.06)}
+.court-badge{background:#f5f3ef;border-radius:10px;padding:10px 12px;margin-bottom:12px}
+.court-badge .name{font-size:13px;font-weight:500;color:#1a1a1a}
+.court-badge .area{font-size:11px;color:#999;margin-top:2px}
+.court-badge .status{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:500;margin-top:6px;color:#3B6D11}
+.btn-logout{width:100%;padding:9px;background:transparent;color:#A32D2D;border:1px solid #F09595;border-radius:8px;font-size:13px;font-weight:500}
+
+/* Cards */
+.card{background:#fff;border-radius:14px;border:1px solid rgba(0,0,0,.08);padding:20px}
+.card-title{font-size:11px;font-weight:600;color:#999;text-transform:uppercase;letter-spacing:.05em;margin-bottom:16px}
+
+/* Metrics grid */
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:24px}
+@media(max-width:1024px){.metrics{grid-template-columns:repeat(2,1fr)}}
+.metric-card{background:#fff;border-radius:14px;border:1px solid rgba(0,0,0,.08);padding:20px}
+.metric-label{font-size:12px;color:#999;margin-bottom:8px}
+.metric-val{font-size:28px;font-weight:600;color:#1a1a1a;line-height:1}
+.metric-sub{font-size:12px;color:#bbb;margin-top:6px}
+
+/* Page header */
+.page-header{margin-bottom:24px}
+.page-header h2{font-size:22px;font-weight:600;color:#1a1a1a}
+.page-header p{font-size:14px;color:#999;margin-top:4px}
+
+/* Tables */
+.table-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font-size:11px;font-weight:600;color:#999;text-transform:uppercase;letter-spacing:.05em;padding:10px 16px;border-bottom:1px solid rgba(0,0,0,.08)}
+td{padding:12px 16px;font-size:14px;border-bottom:1px solid rgba(0,0,0,.05);color:#1a1a1a}
+tr:last-child td{border-bottom:none}
+tr:hover td{background:#fafafa}
+
+/* Badges */
+.badge{display:inline-flex;align-items:center;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:600}
+.badge-blue{background:#E6F1FB;color:#185FA5}
+.badge-green{background:#EAF3DE;color:#3B6D11}
+.badge-red{background:#FCEBEB;color:#A32D2D}
+.badge-grey{background:#f5f3ef;color:#888}
+.badge-amber{background:#FAEEDA;color:#633806}
+
+/* Buttons */
+.btn{padding:9px 16px;border-radius:8px;font-size:13px;font-weight:500;cursor:pointer;transition:all .15s}
+.btn-primary{background:#185FA5;color:white;border:none}
+.btn-primary:hover{background:#0C447C}
+.btn-outline{background:transparent;color:#185FA5;border:1px solid #185FA5}
+.btn-outline:hover{background:#E6F1FB}
+.btn-danger{background:transparent;color:#A32D2D;border:1px solid #F09595}
+.btn-sm{padding:5px 12px;font-size:12px}
+
+/* Forms */
+.form-group{margin-bottom:16px}
+.form-label{display:block;font-size:12px;font-weight:600;color:#888;text-transform:uppercase;letter-spacing:.04em;margin-bottom:6px}
+.form-input{width:100%;padding:10px 14px;border:1px solid rgba(0,0,0,.15);border-radius:8px;font-size:14px;color:#1a1a1a;background:#fff;transition:border-color .15s}
+.form-input:focus{border-color:#185FA5;box-shadow:0 0 0 3px rgba(24,95,165,.1)}
+.form-row{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+
+/* Toggle */
+.toggle{position:relative;display:inline-block;width:40px;height:22px}
+.toggle input{opacity:0;width:0;height:0}
+.toggle-slider{position:absolute;cursor:pointer;top:0;left:0;right:0;bottom:0;background:#ddd;border-radius:22px;transition:.2s}
+.toggle-slider:before{position:absolute;content:"";height:14px;width:14px;left:4px;bottom:4px;background:white;border-radius:50%;transition:.2s}
+.toggle input:checked + .toggle-slider{background:#185FA5}
+.toggle input:checked + .toggle-slider:before{transform:translateX(18px)}
+
+/* Schedule grid */
+.schedule-grid{display:grid;gap:8px}
+.slot-row{display:grid;grid-template-columns:100px 1fr 120px;align-items:center;gap:12px;padding:10px 16px;background:#fff;border-radius:10px;border:1px solid rgba(0,0,0,.08)}
+.slot-row.booked{background:#f0f7ff;border-color:#B5D4F4}
+.slot-row.blocked{background:#fafafa;opacity:.7}
+.slot-time{font-size:14px;font-weight:500}
+.slot-info{font-size:13px;color:#888}
+.slot-action button{width:100%;padding:6px 12px;border-radius:6px;font-size:12px;font-weight:500;cursor:pointer}
+.btn-block{background:#FCEBEB;color:#A32D2D;border:1px solid #F09595}
+.btn-unblock{background:#E6F1FB;color:#185FA5;border:1px solid #B5D4F4}
+.peak-tag{display:inline-block;background:#FAEEDA;color:#633806;font-size:9px;font-weight:600;padding:2px 6px;border-radius:4px;margin-left:6px}
+
+/* Login */
+.login-wrap{min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f5f3ef}
+.login-card{background:#fff;border-radius:20px;padding:40px;width:100%;max-width:400px;box-shadow:0 4px 24px rgba(0,0,0,.08)}
+.login-logo{text-align:center;margin-bottom:32px}
+.login-logo .circle{width:56px;height:56px;border-radius:16px;background:#185FA5;display:flex;align-items:center;justify-content:center;margin:0 auto 12px;font-size:24px;font-weight:600;color:white}
+.login-logo h1{font-size:22px;font-weight:600}
+.login-logo p{font-size:13px;color:#999;margin-top:4px}
+.error-msg{background:#FCEBEB;color:#A32D2D;padding:10px 14px;border-radius:8px;font-size:13px;margin-bottom:16px}
+
+/* Occupancy bar */
+.occ-bar{height:8px;background:#f5f3ef;border-radius:4px;overflow:hidden;margin:8px 0}
+.occ-fill{height:100%;background:#185FA5;border-radius:4px;transition:width .3s}
+
+/* Day tabs */
+.day-tabs{display:flex;gap:8px;margin-bottom:20px;overflow-x:auto;padding-bottom:4px}
+.day-tab{flex-shrink:0;padding:8px 16px;border-radius:10px;border:1px solid rgba(0,0,0,.1);cursor:pointer;font-size:13px;font-weight:500;color:#666;background:#fff;transition:all .15s}
+.day-tab.active{background:#185FA5;border-color:#185FA5;color:white}
+
+/* Stats row */
+.stats-row{display:flex;gap:12px;margin-bottom:8px}
+.stat{flex:1;text-align:center;padding:12px;background:#f5f3ef;border-radius:10px}
+.stat-val{font-size:20px;font-weight:600}
+.stat-lbl{font-size:11px;color:#999;margin-top:2px}
+
+/* Loading */
+.loading{display:flex;align-items:center;justify-content:center;height:200px;color:#bbb;font-size:14px}
+
+/* Section tabs */
+.section-tabs{display:flex;border-bottom:1px solid rgba(0,0,0,.08);margin-bottom:20px}
+.section-tab{padding:10px 20px;font-size:14px;font-weight:500;color:#888;cursor:pointer;border-bottom:2px solid transparent;transition:all .15s}
+.section-tab.active{color:#185FA5;border-bottom-color:#185FA5}
+
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+@media(max-width:768px){.grid-2{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<script>
+const { createClient } = supabase
+
+const SUPABASE_URL = 'https://kgyepswyeqetaxofjtst.supabase.co'
+const SUPABASE_KEY = 'sb_publishable_rX-YSYSE2r7QrFh4sSU9Ow_r5q-w9fH'
+const db = createClient(SUPABASE_URL, SUPABASE_KEY)
+
+// ── STATE ─────────────────────────────────────────────────────────
+let state = {
+  session: null,
+  court: null,
+  page: 'overview',
+  bookings: [],
+  bookingTab: 'upcoming',
+  scheduleDay: new Date().toISOString().split('T')[0],
+  slots: [],
+  stats: { today: 0, todayRev: 0, monthRev: 0, monthCount: 0 },
+  todayBookings: [],
+  loading: false,
+}
+
+// ── HELPERS ───────────────────────────────────────────────────────
+function fmt(t) {
+  const h = parseInt(t)
+  return `${h > 12 ? h - 12 : h}:00 ${h >= 12 ? 'PM' : 'AM'}`
+}
+
+function days() {
+  return Array.from({ length: 14 }, (_, i) => {
+    const d = new Date()
+    d.setDate(d.getDate() + i)
+    return {
+      label: d.toLocaleDateString('en', { weekday: 'short', month: 'short', day: 'numeric' }),
+      short: d.toLocaleDateString('en', { weekday: 'short' }),
+      num: d.getDate(),
+      date: d.toISOString().split('T')[0]
+    }
+  })
+}
+
+// ── DATA ──────────────────────────────────────────────────────────
+async function fetchCourt() {
+  const { data: { user } } = await db.auth.getUser()
+  const { data } = await db.from('courts').select('*').eq('owner_id', user.id)
+  if (data && data.length > 0) {
+    state.court = data[0]
+    await fetchStats()
+    await fetchTodayBookings()
+  }
+}
+
+async function fetchStats() {
+  const today = new Date().toISOString().split('T')[0]
+  const monthStart = today.slice(0, 7) + '-01'
+  const { data: todayBk } = await db.from('bookings').select('court_rate').eq('court_id', state.court.id).eq('booking_date', today).eq('status', 'upcoming')
+  const { data: monthBk } = await db.from('bookings').select('court_rate').eq('court_id', state.court.id).gte('booking_date', monthStart).eq('status', 'upcoming')
+  state.stats = {
+    today: todayBk?.length || 0,
+    todayRev: todayBk?.reduce((s, b) => s + (b.court_rate || 0), 0) || 0,
+    monthCount: monthBk?.length || 0,
+    monthRev: monthBk?.reduce((s, b) => s + (b.court_rate || 0), 0) || 0,
+  }
+}
+
+async function fetchTodayBookings() {
+  const today = new Date().toISOString().split('T')[0]
+  const { data } = await db.from('bookings').select('*').eq('court_id', state.court.id).eq('booking_date', today).eq('status', 'upcoming').order('start_time')
+  state.todayBookings = data || []
+}
+
+async function fetchBookings() {
+  state.loading = true
+  render()
+  const status = state.bookingTab === 'upcoming' ? 'upcoming' : state.bookingTab === 'past' ? 'completed' : 'cancelled'
+  const { data } = await db.from('bookings').select('*').eq('court_id', state.court.id).eq('status', status).order('booking_date', { ascending: state.bookingTab === 'upcoming' }).order('start_time')
+  state.bookings = data || []
+  state.loading = false
+  render()
+}
+
+async function fetchSlots() {
+  const { data: bookings } = await db.from('bookings').select('start_time, status, ref_code, num_players').eq('court_id', state.court.id).eq('booking_date', state.scheduleDay).in('status', ['upcoming', 'blocked'])
+  const bookedMap = {}, blockedMap = {}
+  bookings?.forEach(b => {
+    if (b.status === 'upcoming') bookedMap[b.start_time] = b
+    if (b.status === 'blocked') blockedMap[b.start_time] = true
+  })
+  const slots = []
+  for (let h = 8; h <= 22; h++) {
+    const time = `${String(h).padStart(2,'0')}:00:00`
+    const isPeak = h >= 17
+    const rate = isPeak ? state.court.rate_peak : state.court.rate_morning
+    slots.push({ hour: h, time, rate, isPeak, booking: bookedMap[time] || null, blocked: blockedMap[time] || false })
+  }
+  state.slots = slots
+  render()
+}
+
+async function toggleBlock(slot) {
+  if (slot.booking) return
+  if (slot.blocked) {
+    await db.from('bookings').delete().eq('court_id', state.court.id).eq('booking_date', state.scheduleDay).eq('start_time', slot.time).eq('status', 'blocked')
+  } else {
+    const { data: { user } } = await db.auth.getUser()
+    await db.from('bookings').insert({
+      user_id: user.id, court_id: state.court.id, court_name: state.court.name, court_area: state.court.area,
+      booking_date: state.scheduleDay, start_time: slot.time,
+      end_time: `${String(slot.hour + 1).padStart(2,'0')}:00:00`,
+      num_players: 0, court_rate: 0, payment_method: 'none', payment_status: 'paid', total_paid: 0, status: 'blocked',
+    })
+  }
+  await fetchSlots()
+}
+
+async function saveSettings(e) {
+  e.preventDefault()
+  const form = e.target
+  const { error } = await db.from('courts').update({
+    rate_morning: parseFloat(form.rate_morning.value),
+    rate_peak: parseFloat(form.rate_peak.value),
+    rate_weekend: parseFloat(form.rate_weekend.value) || null,
+    rate_weekend_peak: parseFloat(form.rate_weekend_peak.value) || null,
+    discount_pct: parseInt(form.discount_pct.value) || 0,
+    is_accepting: form.is_accepting.checked,
+    instant_booking: form.instant_booking.checked,
+    cancel_hrs: parseInt(form.cancel_hrs.value) || 2,
+  }).eq('id', state.court.id)
+  if (error) alert('Error: ' + error.message)
+  else { alert('Settings saved!'); await fetchCourt(); render() }
+}
+
+async function login(e) {
+  e.preventDefault()
+  const email = document.getElementById('email').value
+  const password = document.getElementById('password').value
+  const errEl = document.getElementById('login-error')
+  errEl.style.display = 'none'
+  const { error } = await db.auth.signInWithPassword({ email, password })
+  if (error) { errEl.textContent = error.message; errEl.style.display = 'block' }
+}
+
+async function logout() {
+  await db.auth.signOut()
+}
+
+// ── RENDER ────────────────────────────────────────────────────────
+function render() {
+  const app = document.getElementById('app')
+  if (!state.session) { app.innerHTML = renderLogin(); return }
+  if (!state.court) { app.innerHTML = '<div class="loading">Loading your court...</div>'; return }
+  app.innerHTML = `
+    <div class="app">
+      ${renderSidebar()}
+      <main class="main">
+        ${state.page === 'overview' ? renderOverview() : ''}
+        ${state.page === 'bookings' ? renderBookings() : ''}
+        ${state.page === 'schedule' ? renderSchedule() : ''}
+        ${state.page === 'settings' ? renderSettings() : ''}
+      </main>
+    </div>
+  `
+  attachHandlers()
+}
+
+function renderLogin() {
+  return `
+    <div class="login-wrap">
+      <div class="login-card">
+        <div class="login-logo">
+          <div class="circle">C</div>
+          <h1>Courtly Dashboard</h1>
+          <p>Sign in to manage your court</p>
+        </div>
+        <div id="login-error" class="error-msg" style="display:none"></div>
+        <form onsubmit="login(event)">
+          <div class="form-group">
+            <label class="form-label">Email</label>
+            <input id="email" type="email" class="form-input" placeholder="your@email.com" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Password</label>
+            <input id="password" type="password" class="form-input" placeholder="Password" required>
+          </div>
+          <button type="submit" class="btn btn-primary" style="width:100%;padding:12px;font-size:15px">Sign in →</button>
+        </form>
+      </div>
+    </div>
+  `
+}
+
+function renderSidebar() {
+  const navItems = [
+    { id: 'overview', icon: '📊', label: 'Overview' },
+    { id: 'bookings', icon: '📅', label: 'Bookings' },
+    { id: 'schedule', icon: '🕐', label: 'Schedule' },
+    { id: 'settings', icon: '⚙️', label: 'Settings' },
+  ]
+  return `
+    <aside class="sidebar">
+      <div class="sidebar-logo">
+        <h1>Courtly</h1>
+        <p>Court Dashboard</p>
+      </div>
+      <nav class="sidebar-nav">
+        ${navItems.map(item => `
+          <div class="nav-item ${state.page === item.id ? 'active' : ''}" onclick="navigate('${item.id}')">
+            <span class="icon">${item.icon}</span>
+            ${item.label}
+          </div>
+        `).join('')}
+      </nav>
+      <div class="sidebar-footer">
+        <div class="court-badge">
+          <div class="name">${state.court.name}</div>
+          <div class="area">${state.court.area}, Amman</div>
+          <div class="status">● ${state.court.is_live ? 'Live' : 'Offline'}</div>
+        </div>
+        <button class="btn-logout" onclick="logout()">Sign out</button>
+      </div>
+    </aside>
+  `
+}
+
+function renderOverview() {
+  const occ = Math.round((state.stats.today / 14) * 100)
+  return `
+    <div class="page-header">
+      <h2>Good ${new Date().getHours() < 12 ? 'morning' : new Date().getHours() < 18 ? 'afternoon' : 'evening'} 👋</h2>
+      <p>Here's how ${state.court.name} is doing today</p>
+    </div>
+    <div class="metrics">
+      <div class="metric-card">
+        <div class="metric-label">Bookings today</div>
+        <div class="metric-val">${state.stats.today}</div>
+        <div class="metric-sub">of 14 slots</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Revenue today</div>
+        <div class="metric-val">${state.stats.todayRev} JD</div>
+        <div class="metric-sub">confirmed</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">This month</div>
+        <div class="metric-val">${state.stats.monthRev} JD</div>
+        <div class="metric-sub">${state.stats.monthCount} bookings</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Rating</div>
+        <div class="metric-val">${state.court.rating_avg > 0 ? state.court.rating_avg + ' ★' : '—'}</div>
+        <div class="metric-sub">${state.court.rating_count} reviews</div>
+      </div>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-title">Today's occupancy</div>
+        <div style="display:flex;justify-content:space-between;margin-bottom:6px">
+          <span style="font-size:14px;color:#888">Slots filled</span>
+          <span style="font-size:14px;font-weight:600;color:#185FA5">${occ}%</span>
+        </div>
+        <div class="occ-bar"><div class="occ-fill" style="width:${occ}%"></div></div>
+        <div style="font-size:12px;color:#bbb;margin-top:4px">${state.stats.today} booked · ${14 - state.stats.today} available</div>
+      </div>
+      <div class="card">
+        <div class="card-title">Your plan</div>
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div>
+            <div style="font-size:16px;font-weight:500">${state.court.plan === 'sponsored' ? 'Sponsored spot' : 'Basic listing'}</div>
+            <div style="font-size:13px;color:#888;margin-top:4px">${state.court.plan === 'sponsored' ? '59 JD/mo' : '29 JD/mo'}</div>
+          </div>
+          <span class="badge ${state.court.plan === 'sponsored' ? 'badge-amber' : 'badge-green'}">${state.court.plan === 'sponsored' ? '★ Sponsored' : 'Active'}</span>
+        </div>
+        ${state.court.plan === 'basic' ? '<button class="btn btn-outline btn-sm" style="margin-top:14px">Upgrade to Sponsored →</button>' : ''}
+      </div>
+    </div>
+    ${state.todayBookings.length > 0 ? `
+    <div class="card" style="margin-top:20px">
+      <div class="card-title">Today's bookings</div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Time</th><th>Players</th><th>Revenue</th><th>Ref</th></tr></thead>
+          <tbody>
+            ${state.todayBookings.map(b => `
+              <tr>
+                <td><strong>${fmt(b.start_time)}</strong> – ${fmt(b.end_time)}</td>
+                <td>${b.num_players}</td>
+                <td><strong style="color:#185FA5">${b.court_rate} JD</strong></td>
+                <td style="color:#bbb;font-size:12px">${b.ref_code}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>` : ''}
+  `
+}
+
+function renderBookings() {
+  const tabs = [['upcoming','Upcoming'],['past','Past'],['cancelled','Cancelled']]
+  const STATUS = { upcoming: 'badge-blue', completed: 'badge-grey', cancelled: 'badge-red' }
+  const LABEL = { upcoming: 'Upcoming', completed: 'Completed', cancelled: 'Cancelled' }
+  return `
+    <div class="page-header">
+      <h2>All bookings</h2>
+      <p>View and manage all court bookings</p>
+    </div>
+    <div class="section-tabs">
+      ${tabs.map(([key,label]) => `<div class="section-tab ${state.bookingTab === key ? 'active' : ''}" onclick="switchBookingTab('${key}')">${label}</div>`).join('')}
+    </div>
+    ${state.loading ? '<div class="loading">Loading...</div>' : `
+    <div class="card">
+      ${state.bookings.length === 0 ? `<div style="padding:40px;text-align:center;color:#bbb">No ${state.bookingTab} bookings</div>` : `
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Date</th><th>Time</th><th>Players</th><th>Revenue</th><th>Status</th><th>Ref</th></tr></thead>
+          <tbody>
+            ${state.bookings.map(b => `
+              <tr>
+                <td>${b.booking_date}</td>
+                <td>${fmt(b.start_time)} – ${fmt(b.end_time)}</td>
+                <td>${b.num_players}</td>
+                <td><strong style="color:#185FA5">${b.court_rate} JD</strong></td>
+                <td><span class="badge ${STATUS[b.status] || 'badge-grey'}">${LABEL[b.status] || b.status}</span></td>
+                <td style="color:#bbb;font-size:12px">${b.ref_code}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>`}
+    </div>`}
+  `
+}
+
+function renderSchedule() {
+  const d = days()
+  return `
+    <div class="page-header">
+      <h2>Schedule</h2>
+      <p>View bookings and block slots for your court</p>
+    </div>
+    <div class="day-tabs">
+      ${d.map(day => `
+        <div class="day-tab ${state.scheduleDay === day.date ? 'active' : ''}" onclick="switchDay('${day.date}')">
+          ${day.short} ${day.num}
+        </div>
+      `).join('')}
+    </div>
+    <div style="display:flex;gap:16px;margin-bottom:16px">
+      <div style="display:flex;align-items:center;gap:6px;font-size:12px;color:#888"><div style="width:12px;height:12px;border-radius:3px;background:#EAF3DE;border:1px solid #97C459"></div>Open</div>
+      <div style="display:flex;align-items:center;gap:6px;font-size:12px;color:#888"><div style="width:12px;height:12px;border-radius:3px;background:#E6F1FB;border:1px solid #378ADD"></div>Booked</div>
+      <div style="display:flex;align-items:center;gap:6px;font-size:12px;color:#888"><div style="width:12px;height:12px;border-radius:3px;background:#f5f3ef;border:1px solid #ddd"></div>Blocked</div>
+    </div>
+    <div class="schedule-grid">
+      ${state.slots.map((slot, i) => `
+        <div class="slot-row ${slot.booking ? 'booked' : slot.blocked ? 'blocked' : ''}">
+          <div class="slot-time">
+            ${fmt(slot.time)}
+            ${slot.isPeak ? '<span class="peak-tag">Peak</span>' : ''}
+          </div>
+          <div class="slot-info">
+            ${slot.booking ? `<strong style="color:#185FA5">Booked</strong> · ${slot.booking.num_players} players · <span style="color:#bbb;font-size:12px">${slot.booking.ref_code}</span>` :
+              slot.blocked ? '<span style="color:#888">Blocked by you</span>' :
+              `<span style="color:#bbb">${slot.rate} JD/hr · Open</span>`}
+          </div>
+          <div class="slot-action">
+            ${slot.booking ? '' : `
+              <button class="${slot.blocked ? 'btn-unblock' : 'btn-block'}" onclick="handleBlock(${i})">
+                ${slot.blocked ? 'Unblock' : 'Block'}
+              </button>
+            `}
+          </div>
+        </div>
+      `).join('')}
+    </div>
+  `
+}
+
+function renderSettings() {
+  const c = state.court
+  return `
+    <div class="page-header">
+      <h2>Court settings</h2>
+      <p>Update your pricing, availability, and booking rules</p>
+    </div>
+    <form onsubmit="saveSettings(event)">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title">Status</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid rgba(0,0,0,.06)">
+            <div>
+              <div style="font-size:14px;font-weight:500">Accept bookings</div>
+              <div style="font-size:12px;color:#bbb;margin-top:2px">Open for new reservations</div>
+            </div>
+            <label class="toggle">
+              <input type="checkbox" name="is_accepting" ${c.is_accepting ? 'checked' : ''}>
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0">
+            <div>
+              <div style="font-size:14px;font-weight:500">Instant booking</div>
+              <div style="font-size:12px;color:#bbb;margin-top:2px">No manual confirmation needed</div>
+            </div>
+            <label class="toggle">
+              <input type="checkbox" name="instant_booking" ${c.instant_booking ? 'checked' : ''}>
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-title">Booking rules</div>
+          <div class="form-group">
+            <label class="form-label">Cancellation window (hours before)</label>
+            <input type="number" name="cancel_hrs" class="form-input" value="${c.cancel_hrs || 2}" min="1" max="48">
+          </div>
+        </div>
+      </div>
+      <div class="card" style="margin-top:20px">
+        <div class="card-title">Pricing (JD per court per hour)</div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Weekday morning (6AM–5PM)</label>
+            <input type="number" name="rate_morning" class="form-input" value="${c.rate_morning}" min="1" step="0.5">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Weekday peak (5PM–11PM)</label>
+            <input type="number" name="rate_peak" class="form-input" value="${c.rate_peak}" min="1" step="0.5">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Weekend morning</label>
+            <input type="number" name="rate_weekend" class="form-input" value="${c.rate_weekend || ''}" min="1" step="0.5" placeholder="Same as weekday">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Weekend peak</label>
+            <input type="number" name="rate_weekend_peak" class="form-input" value="${c.rate_weekend_peak || ''}" min="1" step="0.5" placeholder="Same as weekday">
+          </div>
+        </div>
+        <div class="form-group" style="max-width:200px">
+          <label class="form-label">Discount % (0 = no offer badge)</label>
+          <input type="number" name="discount_pct" class="form-input" value="${c.discount_pct || 0}" min="0" max="100">
+        </div>
+      </div>
+      <button type="submit" class="btn btn-primary" style="margin-top:20px;padding:12px 32px;font-size:15px">Save settings</button>
+    </form>
+  `
+}
+
+// ── NAVIGATION ────────────────────────────────────────────────────
+function navigate(page) {
+  state.page = page
+  if (page === 'bookings') fetchBookings()
+  if (page === 'schedule') fetchSlots()
+  render()
+}
+
+function switchBookingTab(tab) {
+  state.bookingTab = tab
+  fetchBookings()
+}
+
+function switchDay(date) {
+  state.scheduleDay = date
+  fetchSlots()
+}
+
+function attachHandlers() {
+  window.navigate = navigate
+  window.logout = logout
+  window.login = login
+  window.switchBookingTab = switchBookingTab
+  window.switchDay = switchDay
+  window.saveSettings = saveSettings
+  window.handleBlock = async (i) => { await toggleBlock(state.slots[i]); }
+}
+
+// ── INIT ──────────────────────────────────────────────────────────
+async function init() {
+  const { data: { session } } = await db.auth.getSession()
+  state.session = session
+  if (session) await fetchCourt()
+  render()
+
+  db.auth.onAuthStateChange(async (event, session) => {
+    state.session = session
+    if (session) await fetchCourt()
+    else state.court = null
+    render()
+  })
+}
+
+init()
+</script>
+</body>
+</html>
